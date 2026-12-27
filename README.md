@@ -15,13 +15,13 @@ extensions:
   - /path/to/omp-automode/index.ts
 ```
 
-It starts **off**. Press `alt+u` to switch it on or off. The status line shows `auto: on` or `auto: off`. **No status text means it did not load.** `statusLine.showHookStatus: false` in your omp settings hides it. In Tern, add `status` to `composer.bar` to see it in the composer bar. `/automode status` always works.
+It starts **on**. Press `alt+u` to switch it on or off. The status line shows `auto: on` or `auto: off`. **No status text means it did not load.** `statusLine.showHookStatus: false` in your omp settings hides it. In Tern, add `status` to `composer.bar` to see it in the composer bar. `/automode status` always works.
 
 `/new` keeps your current setting. A resumed session gets the setting saved in it; if it has none, the current one stays.
 
 ## Commands
 
-`/automode on | off | status`, or `alt+u` for on/off. Only you can use them. Status shows models, counts and what the extension has cost in this session.
+`/automode on | off | status`, or `alt+u` for on/off. Only you can use them. Typing `/automode ` suggests the arguments. Status shows models, counts and what the extension has cost in this session.
 
 After 3 blocks in a row, or 20 in total, you are asked whether to run the blocked call once (default: no).
 
@@ -34,11 +34,11 @@ Optional `~/.omp/agent/automode.json` (or the file in `OMP_AUTOMODE_CONFIG`), re
 	"model": "anthropic/claude-sonnet-5-6",
 	"scanModel": "anthropic/claude-haiku-5-5",
 	"limits": ["never push to the main branch"],
-	"startOn": false
+	"startOn": true
 }
 ```
 
-`startOn: true` makes new omp runs start on. An invalid file also starts on. While auto mode is on, an invalid file or unknown model blocks every call that needs review.
+`startOn: false` makes new omp runs start off. An invalid file starts on. While auto mode is on, an invalid file or unknown model blocks every call that needs review.
 
 ## Limits
 

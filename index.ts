@@ -28,7 +28,7 @@ type Config = { model: string; scanModel: string; limits: string[]; startOn: boo
 
 async function loadConfig(): Promise<Config> {
 	const path = process.env.OMP_AUTOMODE_CONFIG || join(homedir(), ".omp", "agent", "automode.json");
-	const config: Config = { model: DEFAULT_MODEL, scanModel: DEFAULT_SCAN_MODEL, limits: [], startOn: false };
+	const config: Config = { model: DEFAULT_MODEL, scanModel: DEFAULT_SCAN_MODEL, limits: [], startOn: true };
 	let text: string;
 	try {
 		text = await readFile(path, "utf8");
@@ -102,7 +102,7 @@ export default function automode(pi: ExtensionAPI) {
 	const blocked = new Set<string>();
 
 	const isOn = (ctx: ExtensionContext) => (ctx.agent.kind === "sub" ? mainOn : state.on) !== false;
-	const label = (ctx: ExtensionContext) => `auto: ${isOn(ctx) ? "on" : "off"}${state.blocks ? ` · ${state.blocks} blocked` : ""}`;
+	const label = (ctx: ExtensionContext) => `auto: ${isOn(ctx) ? "on" : "off"}`;
 	const show = (ctx: ExtensionContext) => ctx.ui.setStatus("automode", label(ctx));
 
 	function save(ctx: ExtensionContext) {
@@ -253,7 +253,6 @@ export default function automode(pi: ExtensionAPI) {
 		if (due && !asking && ctx.agent.kind === "main" && ctx.hasUI) {
 			asking = true;
 			try {
-				show(ctx);
 				approved = await ctx.ui.confirm(
 					`Auto mode blocked ${state.inARow} in a row (${state.total} total). Run this ${tool} call once?`,
 					`${display(tool, input)}\n\nReason: ${decision.reason}`,
@@ -314,6 +313,16 @@ export default function automode(pi: ExtensionAPI) {
 
 	pi.registerCommand("automode", {
 		description: "Review risky tool calls: on, off, status",
+		getArgumentCompletions: prefix => {
+			if (prefix.includes(" ")) return null;
+			// status is first because Enter on a bare `/automode ` accepts the first item.
+			const items = [
+				{ value: "status", label: "status", description: "Show models, counts and cost" },
+				{ value: "on", label: "on", description: "Review risky tool calls" },
+				{ value: "off", label: "off", description: "Run tool calls without review" },
+			].filter(item => item.value.startsWith(prefix.toLowerCase()));
+			return items.length ? items : null;
+		},
 		handler: async (args, ctx) => {
 			const command = args.trim() || "status";
 			if (command === "status") return ctx.ui.notify(await status(ctx), "info");

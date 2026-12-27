@@ -54,6 +54,7 @@ function harness({
 	const handlers: Record<string, Handler> = {};
 	let command!: (args: string, ctx: object) => Promise<void>;
 	let shortcut!: (ctx: object) => void;
+	let completions!: (prefix: string) => { value: string; label: string; description: string }[] | null;
 	const h = {
 		status: "",
 		started: undefined as unknown as Promise<Outcome>,
@@ -64,6 +65,7 @@ function harness({
 		entries,
 		on: (name: string, event: object = {}) => handlers[name]!(event, ctx),
 		command: (args: string) => command(args, ctx),
+		complete: (prefix: string) => completions(prefix),
 		bash: (text: string, id = text) => h.on("tool_call", { toolName: "bash", toolCallId: id, input: { command: text } }),
 		result: (text: string, toolName = "mcp__x_y") =>
 			h.on("tool_result", { toolName, toolCallId: "r", input: {}, content: text ? [{ type: "text", text }] : [] }),
@@ -92,8 +94,9 @@ function harness({
 		on: (name: string, handler: Handler) => {
 			handlers[name] = handler;
 		},
-		registerCommand: (_name: string, spec: { handler: typeof command }) => {
+		registerCommand: (_name: string, spec: { handler: typeof command; getArgumentCompletions: typeof completions }) => {
 			command = spec.handler;
+			completions = spec.getArgumentCompletions;
 		},
 		registerShortcut: (chord: string, spec: { handler: typeof shortcut }) => {
 			if (chord === "alt+u") shortcut = spec.handler;
@@ -144,7 +147,7 @@ describe("tool_call", () => {
 		expect(prompts[0]!.model).toBe("claude-sonnet-5-6");
 		expect(prompts[0]!.user).toContain("PROJECT-NOTE");
 		expect(prompts[0]!.user).toContain("MY-LIMIT");
-		expect(h.status).toBe("auto: on · 1 blocked");
+		expect(h.status).toBe("auto: on");
 	});
 
 	test("failed review says it was not judged unsafe and may be retried", async () => {
@@ -312,6 +315,16 @@ describe("tool_result", () => {
 	});
 });
 
+test("argument completions list status first and filter by prefix", () => {
+	const h = harness();
+	const values = (prefix: string) => h.complete(prefix)?.map(item => item.value) ?? null;
+	expect(values("")).toEqual(["status", "on", "off"]);
+	expect(values("o")).toEqual(["on", "off"]);
+	expect(values("O")).toEqual(["on", "off"]);
+	expect(values("x")).toBeNull();
+	expect(values("on ")).toBeNull();
+});
+
 describe("session state", () => {
 	test("on/off follows the current branch, totals survive", async () => {
 		const first = harness();
@@ -321,10 +334,10 @@ describe("session state", () => {
 		await first.command("off");
 
 		const resumed = harness({ entries: first.entries });
-		expect(resumed.status).toBe("auto: off · 1 blocked");
+		expect(resumed.status).toBe("auto: off");
 
 		const rewound = harness({ entries: first.entries, branch: beforeOff });
-		expect(rewound.status).toBe("auto: on · 1 blocked");
+		expect(rewound.status).toBe("auto: on");
 		await rewound.command("status");
 		expect(rewound.notes.at(-1)).toContain("classifier cost: $0.0100");
 	});
@@ -345,7 +358,15 @@ describe("session state", () => {
 		}
 	});
 
-	test("nothing saved starts off: no model call, nothing written", async () => {
+	test("nothing saved and no config starts on, nothing written", async () => {
+		const h = harness({ entries: [] });
+		await h.started;
+		expect(h.status).toBe("auto: on");
+		expect(h.entries).toHaveLength(0);
+	});
+
+	test("startOn false starts off: no model call, nothing written", async () => {
+		writeFileSync(configPath, '{"startOn":false}');
 		const h = harness({ entries: [] });
 		await h.started;
 		expect(await h.bash("git push --force")).toBeUndefined();
@@ -382,6 +403,7 @@ describe("session state", () => {
 	});
 
 	test("the shortcut switches the main agent and its subagents, and nothing in a subagent", async () => {
+		writeFileSync(configPath, '{"startOn":false}');
 		const main = harness({ entries: [] });
 		await main.started;
 		const sub = harness({ kind: "sub" });
@@ -409,7 +431,7 @@ describe("session state", () => {
 		const sub = harness({ kind: "sub", extension });
 		answers = [DENY];
 		expect((await sub.bash("git push"))?.block).toBe(true);
-		expect(sub.status).toBe("auto: on · 1 blocked");
+		expect(sub.status).toBe("auto: on");
 	});
 
 	test("a subagent cannot switch itself or the main agent off", async () => {
