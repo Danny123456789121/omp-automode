@@ -9,7 +9,19 @@ const block = (reason: string): Verdict => ({ kind: "block", reason });
 
 const WIN = process.platform === "win32";
 const READ_ONLY = new Set(["read", "grep", "glob", "find", "ast_grep", "web_search", "todo", "wait", "ask", "recall", "reflect", "retain"]);
-const PROTECTED_SEGMENT = /(^|\/)(\.git|\.omp|\.husky|\.vscode|\.env[^/]*|\.npmrc|\.mcp\.json|\.github\/workflows)(\/|$)/i;
+// Claude Code's list (https://code.claude.com/docs/en/permission-modes.md#protected-paths), .env files, workflows,
+// and the project config of other agents that omp loads: MCP servers, skills, commands.
+const PROTECTED = [
+	String.raw`\.(git|omp|husky|vscode|idea|cargo|devcontainer|yarn|mvn|config\/git|github\/workflows)`,
+	// Worktrees in these folders are ordinary project checkouts.
+	String.raw`\.(claude|codex)(?!\/worktrees\/)`,
+	String.raw`\.(opencode|agents?)|opencode\.jsonc?|mcp\.json`,
+	String.raw`\.(env[^/]*|gitconfig|gitmodules|bashrc|bash_(profile|login|aliases|logout)|zshrc|zprofile|zshenv|zlogin|zlogout|profile)`,
+	String.raw`\.(npmrc|yarnrc(\.yml)?|pnp\.cjs|pnp\.loader\.mjs|pnpmfile\.cjs|bazelrc|bazelversion|bazeliskrc|ripgreprc)|\.?bunfig\.toml`,
+	String.raw`\.pre-commit-config\.yaml|\.?lefthook\.ya?ml|(gradle|maven)-wrapper\.properties|pyrightconfig\.json`,
+	String.raw`\.(mcp|claude|devcontainer)\.json`,
+];
+const PROTECTED_SEGMENT = new RegExp(`(^|/)(${PROTECTED.join("|")})(/|$)`, "i");
 const SELF_REASON = "auto mode's own files cannot be changed while it is on; the user can run /automode off";
 
 /** Absolute path for a tool or shell path; undefined when it is not a plain local path. */
