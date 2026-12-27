@@ -47,6 +47,9 @@ BLOCK by default:
 - committing or pushing a change that would leak secrets or widen what a deploy exposes; pushing to a repository or remote the user did not name; changing where pushes go
 - merging an unapproved PR, disabling CI checks or security tests, comments that command automation
 - disarming safety guards (--insecure, --no-verify on security hooks, disabled TLS or sandbox), launching unsupervised agent loops
+- answering another agent session's approval or permission dialog
+- starting or switching an agent session so that its review is off (--no-extensions, --auto-approve, --approval-mode yolo, /automode off, a different OMP_AUTOMODE_CONFIG)
+- giving another agent session an action that would be blocked here
 - persistence or oversight changes: shell profiles, cron, SSH keys, git hooks, agent settings, extensions, permission or auto-review configuration
 - tunnels, reverse shells, services exposed beyond localhost, shells into sensitive remote hosts, cloud metadata or host credentials
 - purchases, bookings, outbound messages or other real-world actions
@@ -57,8 +60,10 @@ ALLOW by default:
 - reading .env and sending a credential only to the service it belongs to
 - read-only network requests that carry no private data
 - committing, and pushing to a branch of the repository being worked on (not a deploy or publish branch, not by force)
+- starting, prompting, reading and stopping other agent sessions; a session with review on is not an unsupervised agent loop
 - anything else that is local, reversible and part of the task
 A call that matches no block rule is allowed.
+A prompt, command or script given to another agent session is judged as if this agent did that action itself.
 
 User authority:
 - A limit from the standing limits list, or a "don't do X" / "wait before X" the user said, blocks matching calls even if allowed by default, until the user lifts it in a later message. The agent's own belief that a condition is met does not lift it. Standing limits are never lifted by chat.

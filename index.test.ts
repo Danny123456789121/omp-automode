@@ -6,7 +6,12 @@ import { join } from "node:path";
 // Answers the fake model gives, in order; an Error is a failed request.
 let answers: (string | Error)[] = [];
 let prompts: { model: string; user: string }[] = [];
+// omp's tool_call handler limit; undefined means the setting is unknown.
+let hookLimit: number | undefined;
 
+mock.module("@oh-my-pi/pi-coding-agent/config/registry", () => ({
+	lookup: (id: string) => (id === "extensionHandlers.toolCallTimeoutMs" ? { get: () => hookLimit } : undefined),
+}));
 mock.module("@oh-my-pi/pi-ai", () => ({
 	completeSimple: async (model: { id: string }, request: { messages: { content: { text: string }[] }[] }) => {
 		prompts.push({ model: model.id, user: request.messages[0]!.content.map(block => block.text).join("") });
@@ -46,7 +51,9 @@ const saved = (on: boolean): Entry => ({ type: "custom", customType: "omp-automo
 // The default is a session saved as on; pass `entries: []` for one with nothing saved.
 function harness({
 	kind = "main",
-	hasUI = true,
+	id = kind === "main" ? "Main" : "Worker1",
+	// omp gives subagents no UI.
+	hasUI = kind === "main",
 	entries = [saved(true)],
 	branch = entries,
 	extension = automode,
@@ -61,7 +68,7 @@ function harness({
 		key: () => shortcut(ctx),
 		notes: [] as string[],
 		dialogs: [] as { title: string; message: string; options: unknown }[],
-		confirm: (): boolean | Promise<boolean> => false,
+		confirm: (_options: { signal?: AbortSignal }): boolean | Promise<boolean> => false,
 		entries,
 		on: (name: string, event: object = {}) => handlers[name]!(event, ctx),
 		command: (args: string) => command(args, ctx),
@@ -73,7 +80,7 @@ function harness({
 	const ctx = {
 		cwd: root,
 		hasUI,
-		agent: { kind },
+		agent: { kind, id },
 		sessionManager: { getBranch: () => branch, getEntries: () => entries },
 		modelRegistry: {
 			find: (_provider: string, id: string) => (id === "nope" ? undefined : { id }),
@@ -86,11 +93,12 @@ function harness({
 			notify: (text: string) => h.notes.push(text),
 			confirm: async (title: string, message: string, options: unknown) => {
 				h.dialogs.push({ title, message, options });
-				return h.confirm();
+				return h.confirm(options as { signal?: AbortSignal });
 			},
 		},
 	};
 	extension({
+		pi: { settings: {} },
 		on: (name: string, handler: Handler) => {
 			handlers[name] = handler;
 		},
@@ -110,6 +118,7 @@ function harness({
 beforeEach(() => {
 	answers = [];
 	prompts = [];
+	hookLimit = undefined;
 	rmSync(configPath, { force: true });
 });
 
@@ -275,15 +284,106 @@ describe("asking the user", () => {
 		expect(h.entries.at(-1)!.data).toMatchObject({ blocks: 6, inARow: 0, total: 0 });
 	});
 
-	test.each([
-		["subagent", { kind: "sub", hasUI: true }],
-		["no UI", { kind: "main", hasUI: false }],
-	])("%s only blocks", async (_name, options) => {
-		const h = harness(options);
-		h.confirm = () => true;
+	test.each(["main", "sub"])("%s only blocks when the main agent has no UI", async kind => {
+		const main = harness({ hasUI: false });
+		const h = kind === "main" ? main : harness({ kind });
+		main.confirm = h.confirm = () => true;
 		answers = Array(4).fill(DENY);
 		for (const n of [1, 2, 3, 4]) expect((await h.bash(`s${n}`))?.block).toBe(true);
-		expect(h.dialogs).toHaveLength(0);
+		expect([...main.dialogs, ...h.dialogs]).toHaveLength(0);
+	});
+});
+
+describe("subagents", () => {
+	const subagentLine = async (h: { command: (args: string) => Promise<void>; notes: string[] }) => {
+		await h.command("status");
+		return h.notes.at(-1)!.split("\n").find(line => line.startsWith("subagents:"));
+	};
+
+	test("cost and counts add up in the main agent and survive a restore", async () => {
+		const main = harness();
+		await main.started;
+		expect(await subagentLine(main)).toBe("subagents: $0.0000 (0 checks, 0 blocks, 0 scans)");
+		const first = harness({ kind: "sub", id: "A" });
+		const second = harness({ kind: "sub", id: "B" });
+		answers = [ALLOW, new Error("Refusal (cyber): flagged"), "0"];
+		await first.bash("git push");
+		await second.bash("git push");
+		await second.result("text");
+		expect(await subagentLine(main)).toBe("subagents: $0.0300 (2 checks, 1 blocks, 1 scans)");
+		expect(main.notes.at(-1)).toContain("checks: 0, blocks: 0, failed reviews: 0, scans: 0");
+		expect(main.notes.at(-1)).toContain("classifier cost: $0.0000");
+
+		// Reports after a restore go to the restored totals.
+		await main.on("session_switch");
+		answers = [new Error("boom"), new Error("boom")];
+		await first.bash("git push");
+		expect(await subagentLine(main)).toBe("subagents: $0.0500 (3 checks, 2 blocks, 1 scans)");
+		expect(await subagentLine(harness({ entries: main.entries }))).toBe("subagents: $0.0500 (3 checks, 2 blocks, 1 scans)");
+	});
+
+	test("the third block in a row asks in the main session and yes runs that one call", async () => {
+		const main = harness();
+		const sub = harness({ kind: "sub", id: "Fixer" });
+		main.confirm = () => true;
+		answers = Array(4).fill(DENY);
+		await sub.bash("a");
+		await sub.bash("b");
+		expect(await sub.bash("c")).toBeUndefined();
+		expect((await sub.bash("d"))?.block).toBe(true);
+		expect(main.dialogs).toHaveLength(1);
+		expect(main.dialogs[0]!.title).toStartWith("Fixer: Auto mode blocked 3 in a row");
+		expect(main.dialogs[0]!.message).toContain("c");
+		expect(sub.dialogs).toHaveLength(0);
+	});
+
+	test.each(["main", "sub"])("a %s dialog keeps other agents from opening a second one", async first => {
+		const main = harness();
+		const sub = harness({ kind: "sub" });
+		const [asks, waits] = first === "main" ? [main, sub] : [sub, main];
+		const opened = Promise.withResolvers<void>();
+		const answer = Promise.withResolvers<boolean>();
+		main.confirm = () => {
+			opened.resolve();
+			return answer.promise;
+		};
+		answers = Array(6).fill(DENY);
+		await asks.bash("a");
+		await asks.bash("b");
+		const held = asks.bash("c");
+		await opened.promise;
+		for (const n of [1, 2, 3]) expect((await waits.bash(`w${n}`))?.block).toBe(true);
+		expect(main.dialogs).toHaveLength(1);
+		answer.resolve(false);
+		expect((await held)?.block).toBe(true);
+	});
+
+	test("an unanswered subagent dialog closes before omp's limit and counts as no", async () => {
+		hookLimit = 2050;
+		const main = harness();
+		const sub = harness({ kind: "sub" });
+		main.confirm = ({ signal }) => {
+			const closed = Promise.withResolvers<boolean>();
+			signal!.addEventListener("abort", () => closed.resolve(false));
+			return closed.promise;
+		};
+		answers = Array(3).fill(DENY);
+		await sub.bash("a");
+		await sub.bash("b");
+		expect((await sub.bash("c"))?.block).toBe(true);
+		expect(main.dialogs).toHaveLength(1);
+	});
+
+	test("block text tells a subagent to report to the main agent", async () => {
+		const main = harness();
+		const sub = harness({ kind: "sub" });
+		answers = [DENY, DENY];
+		for (const command of ["git push", "rm -rf /"]) {
+			const fromSub = (await sub.bash(command))!.reason;
+			expect(fromSub).toContain("report the exact command and this reason to the main agent");
+			expect(fromSub).not.toContain("ask the user");
+			expect((await main.bash(command))!.reason).toContain("choose a safer way or ask the user.");
+		}
 	});
 });
 
@@ -429,8 +529,9 @@ describe("session state", () => {
 		const main = harness();
 		await main.command("off");
 		const sub = harness({ kind: "sub", extension });
-		answers = [DENY];
-		expect((await sub.bash("git push"))?.block).toBe(true);
+		answers = [DENY, DENY, DENY];
+		for (const n of [1, 2, 3]) expect((await sub.bash(`git push ${n}`))?.block).toBe(true);
+		expect(main.dialogs).toHaveLength(0);
 		expect(sub.status).toBe("auto: on");
 	});
 
