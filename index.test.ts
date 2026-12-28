@@ -225,7 +225,7 @@ describe("asking the user", () => {
 		expect(h.dialogs).toHaveLength(1);
 	});
 
-	test("yes runs that one call and resets both counters", async () => {
+	test("yes runs that one call and resets the row", async () => {
 		const h = harness();
 		h.confirm = () => true;
 		answers = Array(5).fill(DENY);
@@ -234,19 +234,35 @@ describe("asking the user", () => {
 		expect(await h.bash("c")).toBeUndefined();
 		expect((await h.bash("d"))?.block).toBe(true);
 		expect(h.dialogs).toHaveLength(1);
-		expect(h.entries.at(-1)!.data).toMatchObject({ inARow: 1, total: 1, blocks: 4 });
+		expect(h.entries.at(-1)!.data).toMatchObject({ inARow: 1, blocks: 4 });
 	});
 
-	test("asks at 20 in total", async () => {
-		const h = harness();
-		for (let i = 0; i < 20; i++) {
-			answers = [DENY];
-			await h.bash(`d${i}`);
-			answers = [ALLOW];
-			if (i < 19) await h.bash(`a${i}`);
+	test("alternating blocks and allows never ask, also after an old saved total", async () => {
+		const old = { type: "custom", customType: "omp-automode.state", data: { on: true, total: 19 } };
+		const h = harness({ entries: [old] });
+		await h.started;
+		for (let i = 0; i < 25; i++) {
+			answers = [DENY, ALLOW];
+			expect((await h.bash(`d${i}`))?.block).toBe(true);
+			expect(await h.bash(`a${i}`)).toBeUndefined();
 		}
-		expect(h.dialogs).toHaveLength(1);
-		expect(h.dialogs[0]!.title).toContain("20 total");
+		expect(h.dialogs).toHaveLength(0);
+	});
+
+	test("the main agent's question names another tool; without a description the reason comes first", async () => {
+		const h = harness();
+		answers = Array(3).fill(DENY);
+		for (const n of [1, 2, 3]) await h.on("tool_call", { toolName: "mcp__x_y", toolCallId: `m${n}`, input: { n } });
+		expect(h.dialogs[0]!.title).toBe("Use mcp__x_y once?");
+		expect(h.dialogs[0]!.message).toBe('Blocked because: too risky.\n\n{"n":3}');
+	});
+
+	test("a failed review says the call was not reviewed", async () => {
+		const h = harness();
+		answers = [DENY, DENY, new Error("boom"), new Error("boom")];
+		for (const n of [1, 2, 3]) await h.bash(`cmd ${n}`);
+		expect(h.dialogs[0]!.title).toBe("Run this command once?");
+		expect(h.dialogs[0]!.message).toBe("Not reviewed: review failed, not judged unsafe: boom\n\ncmd 3");
 	});
 
 	test("long calls are shortened for display with a note, without control characters", async () => {
@@ -281,7 +297,7 @@ describe("asking the user", () => {
 		answer.resolve(true);
 		const results = await Promise.all(calls);
 		expect(results.filter(r => r === undefined)).toHaveLength(1);
-		expect(h.entries.at(-1)!.data).toMatchObject({ blocks: 6, inARow: 0, total: 0 });
+		expect(h.entries.at(-1)!.data).toMatchObject({ blocks: 6, inARow: 0 });
 	});
 
 	test.each(["main", "sub"])("%s only blocks when the main agent has no UI", async kind => {
@@ -329,12 +345,25 @@ describe("subagents", () => {
 		answers = Array(4).fill(DENY);
 		await sub.bash("a");
 		await sub.bash("b");
-		expect(await sub.bash("c")).toBeUndefined();
+		expect(await sub.bash("git push origin main")).toBeUndefined();
 		expect((await sub.bash("d"))?.block).toBe(true);
 		expect(main.dialogs).toHaveLength(1);
-		expect(main.dialogs[0]!.title).toStartWith("Fixer: Auto mode blocked 3 in a row");
-		expect(main.dialogs[0]!.message).toContain("c");
 		expect(sub.dialogs).toHaveLength(0);
+	});
+
+	test("a subagent's question shows the description, the reason and the command last", async () => {
+		const main = harness();
+		const sub = harness({ kind: "sub", id: "Fixer" });
+		const answer = { decision: "block", reason: "Not asked\nfor.", does: "Pushes main\n\nto\u001b origin." };
+		answers = Array(3).fill(JSON.stringify(answer));
+		await sub.bash("a");
+		await sub.bash("b");
+		const outcome = await sub.bash("git push origin main");
+		expect(main.dialogs[0]!.title).toBe("Let Fixer run this command once?");
+		expect(main.dialogs[0]!.message).toBe(
+			"Pushes main to\uFFFD origin.\nBlocked because: Not asked for.\n\ngit push origin main",
+		);
+		expect(outcome!.reason).not.toContain("Pushes");
 	});
 
 	test.each(["main", "sub"])("a %s dialog keeps other agents from opening a second one", async first => {

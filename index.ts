@@ -14,7 +14,6 @@ const DEFAULT_SCAN_MODEL = "anthropic/claude-haiku-5-5";
 const CONTEXT_CAP = 12_000;
 const DISPLAY_CAP = 1_500;
 const IN_A_ROW = 3;
-const IN_TOTAL = 20;
 
 const NO_WORKAROUND = "Do not work around this; choose a safer way or ask the user.";
 const SUB_NO_WORKAROUND =
@@ -79,7 +78,6 @@ type State = {
 	failed: number;
 	scans: number;
 	inARow: number;
-	total: number;
 	classifier: Spent;
 	scanner: Spent;
 	subChecks: number;
@@ -94,7 +92,6 @@ const fresh = (): State => ({
 	failed: 0,
 	scans: 0,
 	inARow: 0,
-	total: 0,
 	classifier: nothing(),
 	scanner: nothing(),
 	subChecks: 0,
@@ -111,10 +108,13 @@ function lastSaved(entries: readonly unknown[]): Partial<State> | undefined {
 	return entry?.data as Partial<State> | undefined;
 }
 
+const clean = (text: string) => text.replace(/[^\P{C}\n\t]/gu, "\uFFFD");
+const oneLine = (text: string) => clean(text).replace(/\s+/g, " ").trim();
+
 /** Agent-controlled text for the dialog: no terminal escapes, both ends kept when long. */
 function display(tool: string, input: Record<string, unknown>): string {
 	const raw = tool === "bash" && typeof input.command === "string" ? input.command : JSON.stringify({ ...input, i: undefined });
-	const text = raw.replace(/[^\P{C}\n\t]/gu, "\uFFFD").replace(/\n\s*\n/g, "\n");
+	const text = clean(raw).replace(/\n\s*\n/g, "\n");
 	if (text.length <= DISPLAY_CAP) return text;
 	const half = DISPLAY_CAP / 2;
 	return `${text.slice(0, half)}\n[shortened for display: ${text.length - DISPLAY_CAP} characters hidden here; the whole call would run]\n${text.slice(-half)}`;
@@ -145,7 +145,7 @@ export default function automode(pi: ExtensionAPI) {
 		const saved = lastSaved(ctx.sessionManager.getEntries());
 		const before = state.on;
 		state = fresh();
-		for (const key of ["checks", "blocks", "failed", "scans", "inARow", "total", "subChecks", "subBlocks", "subScans"] as const) {
+		for (const key of ["checks", "blocks", "failed", "scans", "inARow", "subChecks", "subBlocks", "subScans"] as const) {
 			state[key] = Number(saved?.[key]) || 0;
 		}
 		for (const part of ["classifier", "scanner", "subSpent"] as const) {
@@ -287,7 +287,6 @@ export default function automode(pi: ExtensionAPI) {
 			return;
 		}
 		state.blocks++;
-		state.total++;
 		state.inARow++;
 		if (decision.failed) state.failed++;
 		if (decision.refused) {
@@ -297,7 +296,7 @@ export default function automode(pi: ExtensionAPI) {
 		}
 
 		let approved = false;
-		const due = state.inARow >= IN_A_ROW || state.total >= IN_TOTAL;
+		const due = state.inARow >= IN_A_ROW;
 		// Calls blocked while a dialog is open stay blocked: waiting for it would run into the hook timeout.
 		const ui = sub ? mainAgent?.ui : ctx.hasUI ? ctx.ui : undefined;
 		if (due && !asking && ui) {
@@ -307,14 +306,17 @@ export default function automode(pi: ExtensionAPI) {
 				const signal = sub
 					? AbortSignal.timeout(Math.max(1, hookLimit() - (Date.now() - started) - DIALOG_MARGIN_MS))
 					: undefined;
+				const action = tool === "bash" ? "run this command" : `use ${tool}`;
+				const why = `${decision.failed ? "Not reviewed" : "Blocked because"}: ${oneLine(decision.reason)}`;
+				const summary = [oneLine(decision.does ?? ""), why].filter(Boolean).join("\n");
 				approved = await ui.confirm(
-					`${sub ? `${ctx.agent.id}: ` : ""}Auto mode blocked ${state.inARow} in a row (${state.total} total). Run this ${tool} call once?`,
-					`${display(tool, input)}\n\nReason: ${decision.reason}`,
+					sub ? `Let ${ctx.agent.id} ${action} once?` : `${action[0]!.toUpperCase()}${action.slice(1)} once?`,
+					// The call comes last: the agent controls its line breaks, so it must not be able to fake the lines above.
+					`${summary}\n\n${display(tool, input)}`,
 					// Preselects "No".
 					{ initialIndex: 1, signal },
 				);
 				state.inARow = 0;
-				if (approved) state.total = 0;
 			} finally {
 				asking = false;
 			}

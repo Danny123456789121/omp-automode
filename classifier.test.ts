@@ -162,6 +162,22 @@ test("invalid answer or error is retried once, then fails closed", async () => {
 	expect(bad.prompts).toHaveLength(2);
 });
 
+test("a block may describe the call; only a non-string description or another key is invalid", async () => {
+	const signal = new AbortController().signal;
+	const block = { decision: "block", reason: "force push" };
+	for (const does of ["Overwrites main.", "", undefined]) {
+		const { ask, prompts } = fake(JSON.stringify({ ...block, does }));
+		expect(await classify(review(), ask, signal)).toEqual({ allow: false, reason: "force push", does });
+		expect(prompts).toHaveLength(1);
+	}
+	for (const extra of [{ does: 1 }, { does: null }, { does: "x", other: 1 }]) {
+		const answer = JSON.stringify({ ...block, ...extra });
+		const { ask, prompts } = fake(answer, answer);
+		expect(await classify(review(), ask, signal)).toMatchObject({ allow: false, failed: true });
+		expect(prompts).toHaveLength(2);
+	}
+});
+
 test("abort fails closed without retry, even if the call ignores the signal", async () => {
 	const controller = new AbortController();
 	let calls = 0;

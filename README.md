@@ -25,7 +25,7 @@ It starts **on**. Press `alt+u` to switch it on or off. The status line shows `a
 
 Status also shows one line for subagents: what auto mode spent on them, and how many checks, blocks and scans it did there. The other lines count only the main agent.
 
-After 3 blocks in a row, or 20 in total, you are asked whether to run the blocked call once (default: no). Each subagent has its own count. Its question appears in the main session and names it. Only one question is open at a time; a call blocked meanwhile stays blocked. Without a UI the call is only blocked.
+After 3 blocks in a row you are asked whether to run the blocked call once (default: no). The question shows what the call does, why it was blocked and the call itself; the description of what it does comes from the reviewer model. Each subagent has its own count. Its question appears in the main session and names it. Only one question is open at a time; a call blocked meanwhile stays blocked. Without a UI the call is only blocked.
 
 The time to answer a subagent's question is limited by `extensionHandlers.toolCallTimeoutMs` in your omp settings (default 30 seconds). When it runs out, the answer is no. To get 10 minutes, add this to `~/.omp/agent/config.yml`:
 
