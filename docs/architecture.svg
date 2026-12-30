@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1340 650" width="1340" height="650" font-family="'Helvetica Neue',Arial,sans-serif">
+<title>omp-automode architecture</title>
+<style>.m{font-family:Consolas,Menlo,monospace}</style><defs><marker id="a-purple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.500" markerHeight="5.500" orient="auto"><path d="M0 0L10 5L0 10z" fill="#6d6cc4"/></marker><marker id="a-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.500" markerHeight="5.500" orient="auto"><path d="M0 0L10 5L0 10z" fill="#3fa65a"/></marker><marker id="a-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.500" markerHeight="5.500" orient="auto"><path d="M0 0L10 5L0 10z" fill="#cf3a3a"/></marker><marker id="a-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.500" markerHeight="5.500" orient="auto"><path d="M0 0L10 5L0 10z" fill="#4557b8"/></marker><marker id="a-yellow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.500" markerHeight="5.500" orient="auto"><path d="M0 0L10 5L0 10z" fill="#c79a1b"/></marker><marker id="a-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.500" markerHeight="5.500" orient="auto"><path d="M0 0L10 5L0 10z" fill="#444"/></marker></defs>
+<rect width="1340" height="650" fill="#fff"/>
+<rect x="20" y="40" width="150" height="580" rx="12" fill="#eeeefb" stroke="#6d6cc4" stroke-width="1.6"/>
+<text x="95" y="300" font-size="19" fill="#3730a3" font-weight="700" text-anchor="middle">Agent</text>
+<rect x="34" y="318" width="122" height="32" rx="6" fill="#d9d9f5" stroke="#6d6cc4" stroke-width="1.1"/>
+<text x="95" y="339" font-size="14.5" fill="#3730a3" font-weight="400" text-anchor="middle">Main agent</text>
+<rect x="34" y="358" width="122" height="32" rx="6" fill="#d9d9f5" stroke="#6d6cc4" stroke-width="1.1"/>
+<text x="95" y="379" font-size="14.5" fill="#3730a3" font-weight="400" text-anchor="middle">Subagents</text>
+<rect x="500" y="40" width="820" height="116" rx="12" fill="#a9dfb3" stroke="#3fa65a" stroke-width="1.6"/>
+<text x="910" y="94" font-size="20" fill="#1c6b34" font-weight="700" text-anchor="middle">Tool execution</text>
+<text x="910" y="118" font-size="14.5" fill="#25252b" font-weight="400" text-anchor="middle">omp runs the call</text>
+<path d="M498 56H180" fill="none" stroke="#3fa65a" stroke-width="2.200" marker-end="url(#a-green)"/>
+<text x="341" y="47" font-size="13.5" fill="#1c6b34" font-weight="600" text-anchor="middle">local output, unchanged</text>
+<rect x="236" y="74" width="210" height="122" rx="14" fill="#edf5fe" stroke="#4a90d0" stroke-width="1.6" stroke-dasharray="7 5"/>
+<circle cx="260" cy="99" r="12" fill="#1f78c1"/>
+<text x="260" y="104" font-size="14.5" fill="#fff" font-weight="700" text-anchor="middle">3</text>
+<text x="280" y="105" font-size="17" fill="#1a4f80" font-weight="700" text-anchor="start">Output scan</text>
+<text x="250" y="134" font-size="14.5" fill="#66666f" font-weight="400" text-anchor="start">Claude Haiku 5.5</text>
+<text x="250" y="156" font-size="14.5" fill="#25252b" font-weight="400" text-anchor="start">External content only</text>
+<text x="250" y="178" font-size="14.5" fill="#25252b" font-weight="400" text-anchor="start">Warns on prompt injection</text>
+<path d="M498 116H456" fill="none" stroke="#3fa65a" stroke-width="2.200" marker-end="url(#a-green)"/>
+<path d="M234 135H180" fill="none" stroke="#3fa65a" stroke-width="2.200" marker-end="url(#a-green)"/>
+<rect x="500" y="218" width="820" height="284" rx="14" fill="#edf5fe" stroke="#4a90d0" stroke-width="1.6" stroke-dasharray="7 5"/>
+<text x="516" y="243" font-size="16" fill="#1f78c1" font-weight="700" text-anchor="start">Auto mode</text>
+<rect x="520" y="262" width="232" height="224" rx="9" fill="#fff" stroke="#8fa3c4" stroke-width="1.4"/>
+<circle cx="544" cy="287" r="12" fill="#1f78c1"/>
+<text x="544" y="292" font-size="14.5" fill="#fff" font-weight="700" text-anchor="middle">1</text>
+<text x="564" y="293" font-size="17" fill="#25252b" font-weight="700" text-anchor="start">Static rules</text>
+<rect x="530" y="310" width="212" height="51" rx="6" fill="#eaf8ec" stroke="#3fa65a" stroke-width="1.2"/>
+<text x="540" y="330" font-size="14.5" fill="#1c6b34" font-weight="700" text-anchor="start">Allow</text>
+<text x="732" y="330" font-size="13" fill="#1c6b34" font-weight="400" text-anchor="end" class="m">git status</text>
+<text x="540" y="350" font-size="13.5" fill="#25252b" font-weight="400" text-anchor="start">Read-only, in-project edits</text>
+<rect x="530" y="367" width="212" height="51" rx="6" fill="#eceffc" stroke="#4557b8" stroke-width="1.2"/>
+<text x="540" y="387" font-size="14.5" fill="#26348f" font-weight="700" text-anchor="start">Review</text>
+<text x="732" y="387" font-size="13" fill="#26348f" font-weight="400" text-anchor="end" class="m">git push --force</text>
+<text x="540" y="407" font-size="13.5" fill="#25252b" font-weight="400" text-anchor="start">All other calls</text>
+<rect x="530" y="424" width="212" height="51" rx="6" fill="#fdeeee" stroke="#cf3a3a" stroke-width="1.2"/>
+<text x="540" y="444" font-size="14.5" fill="#b01e2a" font-weight="700" text-anchor="start">Deny</text>
+<text x="732" y="444" font-size="13" fill="#b01e2a" font-weight="400" text-anchor="end" class="m">rm -rf ~</text>
+<text x="540" y="464" font-size="13.5" fill="#25252b" font-weight="400" text-anchor="start">Disk wipe, gate tampering</text>
+<rect x="824" y="262" width="240" height="224" rx="9" fill="#fff" stroke="#8fa3c4" stroke-width="1.4"/>
+<circle cx="848" cy="287" r="12" fill="#1f78c1"/>
+<text x="848" y="292" font-size="14.5" fill="#fff" font-weight="700" text-anchor="middle">2</text>
+<text x="868" y="293" font-size="17" fill="#25252b" font-weight="700" text-anchor="start">Model classifier</text>
+<text x="836" y="322" font-size="14.5" fill="#66666f" font-weight="400" text-anchor="start">Claude Sonnet 5.6</text>
+<rect x="834" y="335" width="220" height="32" rx="6" fill="#eceffc" stroke="#4557b8" stroke-width="1.2"/>
+<text x="944" y="356" font-size="14.5" fill="#26348f" font-weight="600" text-anchor="middle">Risk policy</text>
+<rect x="834" y="373" width="220" height="32" rx="6" fill="#eceffc" stroke="#4557b8" stroke-width="1.2"/>
+<text x="944" y="394" font-size="14.5" fill="#26348f" font-weight="600" text-anchor="middle">User authorization</text>
+<text x="836" y="429" font-size="13.5" fill="#25252b" font-weight="400" text-anchor="start">Input: user messages, call history,</text>
+<text x="836" y="447" font-size="13.5" fill="#25252b" font-weight="400" text-anchor="start">standing limits, project notes</text>
+<text x="836" y="473" font-size="13.5" fill="#b01e2a" font-weight="600" text-anchor="start">Fail-closed on any error</text>
+<rect x="1136" y="310" width="168" height="130" rx="9" fill="#fff8dc" stroke="#c79a1b" stroke-width="1.6"/>
+<text x="1220" y="340" font-size="17" fill="#8a6100" font-weight="700" text-anchor="middle">User decision</text>
+<text x="1220" y="370" font-size="14.5" fill="#25252b" font-weight="400" text-anchor="middle">Manual approval of</text>
+<text x="1220" y="392" font-size="14.5" fill="#25252b" font-weight="400" text-anchor="middle">a single tool call</text>
+<text x="1220" y="414" font-size="14.5" fill="#25252b" font-weight="400" text-anchor="middle">Default: deny</text>
+<rect x="236" y="335" width="210" height="84" rx="9" fill="#fff8dc" stroke="#c79a1b" stroke-width="1.6"/>
+<text x="341" y="370" font-size="17" fill="#8a6100" font-weight="700" text-anchor="middle">Tool call</text>
+<text x="341" y="396" font-size="14" fill="#333" font-weight="400" text-anchor="middle" class="m">git push --force</text>
+<path d="M172 377H226" fill="none" stroke="#444" stroke-width="2.200" marker-end="url(#a-ink)"/>
+<path d="M448 377H510" fill="none" stroke="#444" stroke-width="2.200" marker-end="url(#a-ink)"/>
+<path d="M754 393H814" fill="none" stroke="#4557b8" stroke-width="2.200" marker-end="url(#a-blue)"/>
+<text x="784" y="383" font-size="13.5" fill="#26348f" font-weight="600" text-anchor="middle">Review</text>
+<path d="M1066 377H1126" fill="none" stroke="#c79a1b" stroke-width="2.200" marker-end="url(#a-yellow)"/>
+<text x="1100" y="346" font-size="13" fill="#8a6100" font-weight="600" text-anchor="middle">3rd denial</text>
+<text x="1100" y="363" font-size="13" fill="#8a6100" font-weight="600" text-anchor="middle">in a row</text>
+<path d="M636 260V166" fill="none" stroke="#3fa65a" stroke-width="2.200" marker-end="url(#a-green)"/>
+<text x="647" y="196" font-size="14.5" fill="#1c6b34" font-weight="700" text-anchor="start">Allow</text>
+<path d="M636 488V546" fill="none" stroke="#cf3a3a" stroke-width="2.200" marker-end="url(#a-red)"/>
+<text x="647" y="529" font-size="14.5" fill="#b01e2a" font-weight="700" text-anchor="start">Deny</text>
+<path d="M944 260V166" fill="none" stroke="#3fa65a" stroke-width="2.200" marker-end="url(#a-green)"/>
+<text x="955" y="196" font-size="14.5" fill="#1c6b34" font-weight="700" text-anchor="start">Allow</text>
+<path d="M944 488V546" fill="none" stroke="#cf3a3a" stroke-width="2.200" marker-end="url(#a-red)"/>
+<text x="955" y="529" font-size="14.5" fill="#b01e2a" font-weight="700" text-anchor="start">Deny</text>
+<path d="M1220 308V166" fill="none" stroke="#3fa65a" stroke-width="2.200" marker-end="url(#a-green)"/>
+<text x="1231" y="196" font-size="14.5" fill="#1c6b34" font-weight="700" text-anchor="start">Approve</text>
+<path d="M1220 442V546" fill="none" stroke="#cf3a3a" stroke-width="2.200" marker-end="url(#a-red)"/>
+<text x="1231" y="529" font-size="14.5" fill="#b01e2a" font-weight="700" text-anchor="start">Reject</text>
+<rect x="500" y="556" width="820" height="64" rx="12" fill="#f8bfc3" stroke="#cf3a3a" stroke-width="1.6"/>
+<text x="910" y="595" font-size="20" fill="#b01e2a" font-weight="700" text-anchor="middle">Call denied</text>
+<path d="M498 588H180" fill="none" stroke="#cf3a3a" stroke-width="2.200" marker-end="url(#a-red)"/>
+<text x="341" y="578" font-size="13.5" fill="#b01e2a" font-weight="600" text-anchor="middle">reason returned to the agent</text>
+</svg>

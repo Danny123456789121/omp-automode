@@ -2,6 +2,8 @@
 
 An omp extension that reviews risky tool calls before they run. Read-only tools, ordinary edits inside the project and a few plain commands run directly; destructive things are refused outright; everything else is judged by a model. Text from outside sources (web search, `read` of a URL, MCP tools) is checked for embedded instructions and only ever adds a warning.
 
+![Architecture: static rules allow, deny or pass each tool call to a model classifier; after three denials in a row the user decides; output from outside sources is scanned](docs/architecture.png)
+
 ## Start
 
 ```
