@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -120,6 +120,7 @@ beforeEach(() => {
 	prompts = [];
 	hookLimit = undefined;
 	rmSync(configPath, { force: true });
+	rmSync(join(root, "automode-stats.db"), { recursive: true, force: true });
 });
 
 describe("tool_call", () => {
@@ -167,7 +168,7 @@ describe("tool_call", () => {
 		expect(verdict?.reason).toContain("not judged unsafe");
 		expect(verdict?.reason).toContain("retry once");
 		await h.command("status");
-		expect(h.notes.at(-1)).toContain("checks: 1, blocks: 1, failed reviews: 1");
+		expect(h.notes.at(-1)).toContain("checks: 1 (1), blocks: 1 (1), failed reviews: 1 (1)");
 		// Failed responses cost money too.
 		expect(h.notes.at(-1)).toContain("classifier cost: $0.0200");
 	});
@@ -319,23 +320,23 @@ describe("subagents", () => {
 	test("cost and counts add up in the main agent and survive a restore", async () => {
 		const main = harness();
 		await main.started;
-		expect(await subagentLine(main)).toBe("subagents: $0.0000 (0 checks, 0 blocks, 0 scans)");
+		expect(await subagentLine(main)).toBe("subagents: $0.0000 ($0.0000); 0 (0) checks, 0 (0) blocks, 0 (0) scans");
 		const first = harness({ kind: "sub", id: "A" });
 		const second = harness({ kind: "sub", id: "B" });
 		answers = [ALLOW, new Error("Refusal (cyber): flagged"), "0"];
 		await first.bash("git push");
 		await second.bash("git push");
 		await second.result("text");
-		expect(await subagentLine(main)).toBe("subagents: $0.0300 (2 checks, 1 blocks, 1 scans)");
-		expect(main.notes.at(-1)).toContain("checks: 0, blocks: 0, failed reviews: 0, scans: 0");
+		expect(await subagentLine(main)).toBe("subagents: $0.0300 ($0.0300); 2 (2) checks, 1 (1) blocks, 1 (1) scans");
+		expect(main.notes.at(-1)).toContain("checks: 0 (0), blocks: 0 (0), failed reviews: 0 (0), scans: 0 (0)");
 		expect(main.notes.at(-1)).toContain("classifier cost: $0.0000");
 
 		// Reports after a restore go to the restored totals.
 		await main.on("session_switch");
 		answers = [new Error("boom"), new Error("boom")];
 		await first.bash("git push");
-		expect(await subagentLine(main)).toBe("subagents: $0.0500 (3 checks, 2 blocks, 1 scans)");
-		expect(await subagentLine(harness({ entries: main.entries }))).toBe("subagents: $0.0500 (3 checks, 2 blocks, 1 scans)");
+		expect(await subagentLine(main)).toBe("subagents: $0.0500 ($0.0500); 3 (3) checks, 2 (2) blocks, 1 (1) scans");
+		expect(await subagentLine(harness({ entries: main.entries }))).toBe("subagents: $0.0500 ($0.0500); 3 (3) checks, 2 (2) blocks, 1 (1) scans");
 	});
 
 	test("the third block in a row asks in the main session and yes runs that one call", async () => {
@@ -452,6 +453,31 @@ test("argument completions list status first and filter by prefix", () => {
 	expect(values("O")).toEqual(["on", "off"]);
 	expect(values("x")).toBeNull();
 	expect(values("on ")).toBeNull();
+});
+
+describe("lifetime totals", () => {
+	test("add up across two separate sessions", async () => {
+		const first = harness();
+		answers = [ALLOW, ALLOW];
+		await first.bash("git push");
+		const second = harness();
+		await second.bash("git push");
+		await second.command("status");
+		expect(second.notes.at(-1)).toContain("this session (lifetime)\nchecks: 1 (2), blocks: 0 (0)");
+		expect(second.notes.at(-1)).toContain("classifier cost: $0.0100 ($0.0200); 10 in");
+	});
+
+	test("an unusable totals file changes no decision and hides only the lifetime values", async () => {
+		mkdirSync(join(root, "automode-stats.db"));
+		const h = harness();
+		answers = [ALLOW, DENY];
+		expect(await h.bash("bun test")).toBeUndefined();
+		expect((await h.bash("git push"))?.block).toBe(true);
+		await h.command("status");
+		expect(h.notes.at(-1)).toContain("this session (lifetime values unavailable)\nchecks: 2, blocks: 1, failed reviews: 0, scans: 0\n");
+		expect(h.notes.at(-1)).toContain("classifier cost: $0.0200; 20 in");
+		expect(h.notes.at(-1)).toContain("subagents: $0.0000; 0 checks, 0 blocks, 0 scans");
+	});
 });
 
 describe("session state", () => {

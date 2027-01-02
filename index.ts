@@ -1,12 +1,13 @@
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { completeSimple } from "@oh-my-pi/pi-ai";
 import { discoverContextFiles, type ExtensionAPI, type ExtensionContext } from "@oh-my-pi/pi-coding-agent";
 import { lookup } from "@oh-my-pi/pi-coding-agent/config/registry";
 import { type Ask, classify, type Decision, Refused } from "./classifier.ts";
 import { checkRules } from "./rules.ts";
 import { isOutside, type ScanResult, scan } from "./scan.ts";
+import { type Counts, record, type Totals, totals } from "./stats.ts";
 
 const ENTRY = "omp-automode.state";
 const DEFAULT_MODEL = "anthropic/claude-sonnet-5-6";
@@ -39,8 +40,11 @@ let asking = false;
 
 type Config = { model: string; scanModel: string; limits: string[]; startOn: boolean };
 
+const configPath = () => process.env.OMP_AUTOMODE_CONFIG || join(homedir(), ".omp", "agent", "automode.json");
+const statsPath = () => join(dirname(configPath()), "automode-stats.db");
+
 async function loadConfig(): Promise<Config> {
-	const path = process.env.OMP_AUTOMODE_CONFIG || join(homedir(), ".omp", "agent", "automode.json");
+	const path = configPath();
 	const config: Config = { model: DEFAULT_MODEL, scanModel: DEFAULT_SCAN_MODEL, limits: [], startOn: true };
 	let text: string;
 	try {
@@ -219,6 +223,14 @@ export default function automode(pi: ExtensionAPI) {
 			return response.content.map(block => (block.type === "text" ? block.text : "")).join("");
 		};
 
+	function count(ctx: ExtensionContext, add: Partial<Counts>) {
+		try {
+			record(statsPath(), ctx.agent.kind === "sub" ? "sub" : "main", add);
+		} catch {
+			// Statistics must never decide whether a call runs.
+		}
+	}
+
 	async function review(
 		callId: string,
 		tool: string,
@@ -280,6 +292,7 @@ export default function automode(pi: ExtensionAPI) {
 		const spent = nothing();
 		const decision = await review(event.toolCallId, tool, input, ctx, spent);
 		if (sub) mainAgent?.report(spent, 1, decision.allow ? 0 : 1, 0);
+		count(ctx, { checks: 1, blocks: decision.allow ? 0 : 1, failed: !decision.allow && decision.failed ? 1 : 0, classifier: spent.usd });
 		state.checks++;
 		if (decision.allow) {
 			state.inARow = 0;
@@ -343,6 +356,7 @@ export default function automode(pi: ExtensionAPI) {
 			outcome = { result: "failed", truncated: false };
 		}
 		if (ctx.agent.kind === "sub") mainAgent?.report(spent, 0, 0, 1);
+		count(ctx, { scans: 1, scanner: spent.usd });
 		state.scans++;
 		save(ctx);
 		if (outcome.result === "suspicious") return { additionalContext: WARNING };
@@ -357,15 +371,26 @@ export default function automode(pi: ExtensionAPI) {
 		} catch (error) {
 			config = `${(error as Error).message}\nCalls that need review are blocked until it is fixed.`;
 		}
-		const cost = (name: string, s: Spent) =>
-			`${name}: $${s.usd.toFixed(4)} (${s.input} in, ${s.output} out, ${s.cacheRead} cache read, ${s.cacheWrite} cache write)`;
+		let lifetime: Totals | undefined;
+		try {
+			lifetime = totals(statsPath());
+		} catch {
+			lifetime = undefined;
+		}
+		const main = lifetime?.main;
+		const sub = lifetime?.sub;
+		const all = (value: number | string | undefined) => (value === undefined ? "" : ` (${value})`);
+		const usd = (value: number) => `$${value.toFixed(4)}`;
+		const cost = (name: string, s: Spent, total: number | undefined) =>
+			`${name}: ${usd(s.usd)}${all(total === undefined ? undefined : usd(total))}; ${s.input} in, ${s.output} out, ${s.cacheRead} cache read, ${s.cacheWrite} cache write`;
 		return [
 			label(ctx),
 			config,
-			`checks: ${state.checks}, blocks: ${state.blocks}, failed reviews: ${state.failed}, scans: ${state.scans}`,
-			cost("classifier cost", state.classifier),
-			cost("scan cost", state.scanner),
-			`subagents: $${state.subSpent.usd.toFixed(4)} (${state.subChecks} checks, ${state.subBlocks} blocks, ${state.subScans} scans)`,
+			lifetime ? "this session (lifetime)" : "this session (lifetime values unavailable)",
+			`checks: ${state.checks}${all(main?.checks)}, blocks: ${state.blocks}${all(main?.blocks)}, failed reviews: ${state.failed}${all(main?.failed)}, scans: ${state.scans}${all(main?.scans)}`,
+			cost("classifier cost", state.classifier, main?.classifier),
+			cost("scan cost", state.scanner, main?.scanner),
+			`subagents: ${usd(state.subSpent.usd)}${all(sub && usd(sub.classifier + sub.scanner))}; ${state.subChecks}${all(sub?.checks)} checks, ${state.subBlocks}${all(sub?.blocks)} blocks, ${state.subScans}${all(sub?.scans)} scans`,
 			SUB_NOTE,
 		].join("\n");
 	}
@@ -376,7 +401,7 @@ export default function automode(pi: ExtensionAPI) {
 			if (prefix.includes(" ")) return null;
 			// status is first because Enter on a bare `/automode ` accepts the first item.
 			const items = [
-				{ value: "status", label: "status", description: "Show models, counts and cost" },
+				{ value: "status", label: "status", description: "Show models, counts and cost, also lifetime" },
 				{ value: "on", label: "on", description: "Review risky tool calls" },
 				{ value: "off", label: "off", description: "Run tool calls without review" },
 			].filter(item => item.value.startsWith(prefix.toLowerCase()));

@@ -23,9 +23,9 @@ It starts **on**. Press `alt+u` to switch it on or off. The status line shows `a
 
 ## Commands
 
-`/automode on | off | status`, or `alt+u` for on/off. Only you can use them. Typing `/automode ` suggests the arguments. Status shows models, counts and what the extension has cost in this session.
+`/automode on | off | status`, or `alt+u` for on/off. Only you can use them. Typing `/automode ` suggests the arguments. Status shows models, counts and what the extension has cost in this session, with the lifetime values in brackets. Those are stored in `automode-stats.db` beside the config file; deleting that file resets them.
 
-Status also shows one line for subagents: what auto mode spent on them, and how many checks, blocks and scans it did there. The other lines count only the main agent.
+Status also shows one line for subagents: what auto mode spent on them, and how many checks, blocks and scans it did there. The other lines count only the main agent, for both values.
 
 After 3 blocks in a row you are asked whether to run the blocked call once (default: no). The question shows what the call does, why it was blocked and the call itself; the description of what it does comes from the reviewer model. Each subagent has its own count. Its question appears in the main session and names it. Only one question is open at a time; a call blocked meanwhile stays blocked. Without a UI the call is only blocked.
 
@@ -62,6 +62,6 @@ Optional `~/.omp/agent/automode.json` (or the file in `OMP_AUTOMODE_CONFIG`), re
 - Not a sandbox. The model can miss risky calls and block safe ones.
 - Some calls the provider refuses even to assess. They are blocked and their input is left out of later reviews. If older calls still get a review refused, it is repeated once without any earlier calls.
 - Your own `!` commands are not reviewed.
-- `on` and `off` also apply to the session's subagents, except those omp runs in worker threads (possible at 9 or more at once): they are always on, even while auto mode is off, so they cost money and can block calls. Their cost is not counted and they never ask you. `task.workerThreads: 0` in your omp settings avoids them.
+- `on` and `off` also apply to the session's subagents, except those omp runs in worker threads (possible at 9 or more at once): they are always on, even while auto mode is off, so they cost money and can block calls. Their cost is counted only in the lifetime value and they never ask you. `task.workerThreads: 0` in your omp settings avoids them.
 - A subagent cannot see your chat limits, so it may not push, publish or deploy.
 - Scanning covers only outside sources, not text a shell command downloads, and at most 200,000 characters.
